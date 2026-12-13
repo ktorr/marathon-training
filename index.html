@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Road to Wilmington</title>
+  <meta name="theme-color" content="#0f2a3d" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">18-week plan · Dec 14, 2026 – Apr 18, 2027</p>
+      <h1>Road to Wilmington</h1>
+      <p class="sub">Delaware Running Festival Marathon · Sun Apr 18, 7:00 AM · Goal 4:22 @ 10:00 / mi</p>
+      <div class="countdown" id="countdown"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Progress summary -->
+    <section class="card summary" aria-label="Progress summary">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 120 120" class="ring" aria-hidden="true">
+          <circle cx="60" cy="60" r="52" class="ring-bg" />
+          <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg" />
+        </svg>
+        <div class="ring-label"><strong id="ringPct">0%</strong><span>of plan miles</span></div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </section>
+
+    <!-- Next run -->
+    <section class="card next" id="nextRun" aria-label="Next run"></section>
+
+    <!-- Weekly chart -->
+    <section class="card">
+      <h2>Weekly mileage</h2>
+      <p class="hint">Bar = planned miles · filled = completed · ● = long run / race</p>
+      <div class="chart-scroll"><svg id="chart" role="img" aria-label="Weekly mileage chart"></svg></div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="schedule" class="active">Schedule</button>
+      <button role="tab" data-tab="shoes">Shoes</button>
+      <button role="tab" data-tab="paces">Paces & rules</button>
+      <button role="tab" data-tab="race">Race plan</button>
+      <button role="tab" data-tab="backup">Backup</button>
+    </nav>
+
+    <section class="tab-panel" id="tab-schedule">
+      <div class="legend">
+        <span class="pill t-easy">Easy</span><span class="pill t-quality">Quality</span><span class="pill t-long">Long</span><span class="pill t-race">Race</span>
+      </div>
+      <div id="weeks"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-shoes" hidden>
+      <div id="shoes"></div>
+      <div class="card callout">
+        <strong>Gear rules from the plan:</strong> retire a pair around 300 – 400 mi. Race shoes should have
+        50 – 100 mi on them by race day — broken in, not worn out. Nothing new on race day.
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-paces" hidden>
+      <div class="card"><h2>Training paces</h2><div class="table-scroll"><table id="pacesTable"></table></div></div>
+      <div class="card"><h2>If a week goes sideways</h2><dl id="sideways" class="rules"></dl></div>
+      <div class="card"><h2>Prep races</h2><div class="table-scroll"><table id="racesTable"></table></div></div>
+    </section>
+
+    <section class="tab-panel" id="tab-race" hidden>
+      <div class="card"><h2>Race weekend</h2><dl id="raceMorning" class="rules"></dl></div>
+      <div class="card"><h2>Negative-split plan — 10:10 out, 9:50 home</h2><div class="table-scroll"><table id="splitsTable"></table></div>
+        <p class="hint">Fuel: gel every 30 – 40 min (~mi 4, 8, 12, 16, 20, 23). Bad patch? Walk one aid station, two gels + water, restart at 10:15 and rebuild.</p>
+      </div>
+      <div class="card"><h2>Pack list</h2><ul id="packList" class="checklist"></ul></div>
+    </section>
+
+    <section class="tab-panel" id="tab-backup" hidden>
+      <div class="card">
+        <h2>Backup &amp; sync</h2>
+        <p>Your progress is saved in this browser on this device. To move it to another device (phone ↔ laptop), copy the backup code here and paste it into Import on the other device.</p>
+        <div class="btn-row">
+          <button class="btn" id="copyBtn">Copy backup code</button>
+          <span class="status" id="copyStatus"></span>
+        </div>
+        <textarea id="backupText" rows="5" placeholder="Backup code appears here / paste a backup code to import"></textarea>
+        <div class="btn-row">
+          <button class="btn" id="importBtn">Import pasted code</button>
+          <label class="btn ghost">Import from file<input type="file" id="importFile" accept=".json,application/json" hidden /></label>
+        </div>
+        <hr />
+        <div class="btn-row">
+          <button class="btn danger" id="resetBtn">Reset all progress</button>
+          <span id="resetConfirm" hidden>Are you sure? <button class="btn danger" id="resetYes">Yes, erase</button> <button class="btn ghost" id="resetNo">Cancel</button></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Log drawer -->
+  <dialog id="logDialog">
+    <form method="dialog" id="logForm">
+      <h3 id="logTitle"></h3>
+      <p class="hint" id="logSub"></p>
+      <label>Actual distance (mi)<input type="number" step="0.01" min="0" id="logMiles" /></label>
+      <label>Time (h:mm:ss or mm:ss)<input type="text" id="logTime" placeholder="1:52:30" inputmode="numeric" /></label>
+      <p class="pace-out" id="logPace"></p>
+      <fieldset class="feel"><legend>How did it feel?</legend><div id="feelBtns"></div></fieldset>
+      <label>Notes<textarea id="logNotes" rows="3" placeholder="Weather, fueling, how the legs felt…"></textarea></label>
+      <div class="btn-row">
+        <button class="btn" value="save" id="logSave">Save &amp; mark done</button>
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn ghost danger-text" value="undo" id="logUndo" type="submit">Mark not done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="wrap foot">Built from the Delaware Marathon Training Plan. Confirm race-weekend specifics with the official runner information.</footer>
+
+  <script src="plan.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
