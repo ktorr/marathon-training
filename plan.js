@@ -1,7 +1,11 @@
 // Delaware Marathon training plan data.
-// Schedule, workouts and shoes come from the "Marathon Training" spreadsheet (Train42.2K, Months 1–4).
-// Paces, race plan and reference material come from the Delaware Marathon Training Plan PDF.
-// 16 weeks: Mon Dec 28, 2026 – Sun Apr 18, 2027. Wednesday run club is intentionally not tracked.
+//
+// Two sources, merged:
+//  • History (Nov 9 – Dec 13, 2026): Weeks 1–5 of the "Marathon Training" spreadsheet (Train42.2K),
+//    already completed. Shown as pre-plan weeks P1–P5.
+//  • Plan (Dec 14, 2026 – Apr 18, 2027): the 18-week Delaware Marathon Training Plan PDF — its runs,
+//    distances, both prep half marathons and taper — with the spreadsheet's Tue/Fri/Sun cross-training
+//    and shoe pattern layered on. Wednesday run club is intentionally not tracked.
 
 const RACE = {
   name: "Delaware Running Festival Marathon",
@@ -16,304 +20,301 @@ const SHOES = {
     name: "Saucony Guide 19",
     short: "Guide 19",
     color: "#2f7bd8",
-    role: "Easy runs, easy + strides, cutback-week long runs, race-eve shakeout",
+    role: "Easy Mondays, easy + strides, cutback-week long runs",
   },
   mach: {
     name: "Hoka Mach 6",
     short: "Mach 6",
     color: "#e8a33d",
-    role: "Tempo, intervals, hills and the race-week tune-up",
+    role: "Tempo and interval sessions, race-week shakeout",
   },
   zoomfly: {
     name: "Nike Zoom Fly 6",
     short: "Zoom Fly 6",
     color: "#d64545",
-    role: "Race shoe — marathon-pace steady runs, most long runs, race day",
+    role: "Race shoe — long runs, marathon-pace work, both prep halves, race day",
   },
 };
 
 const PACES = [
-  { effort: "Easy", pace: "10:45 – 11:15", feel: "Full conversation, nose-breathing possible", use: "Easy runs, warm-ups, recoveries" },
+  { effort: "Easy", pace: "10:45 – 11:15", feel: "Full conversation, nose-breathing possible", use: "Most miles, Monday recovery runs" },
   { effort: "Long run", pace: "10:45 – 11:30", feel: "Easy, patient, finish tired but not wrecked", use: "Saturday long runs" },
-  { effort: "Marathon pace (MP)", pace: "10:00", feel: "Steady, controlled — a 4:22 marathon if held", use: "Thursday steady runs" },
-  { effort: "Tempo", pace: "9:30 – 9:45", feel: "Comfortably hard, short phrases only", use: "Monday tempo / tempo reps" },
-  { effort: "Half pace", pace: "About 9:50", feel: "Your Baltimore effort", use: "Prep half marathons only" },
+  { effort: "Marathon pace (MP)", pace: "10:00", feel: "Steady, controlled — a 4:22 marathon if held", use: "MP blocks inside long runs and Thursdays, Rock 'n' Roll DC" },
+  { effort: "Tempo", pace: "9:30 – 9:45", feel: "Comfortably hard, short phrases only", use: "Thursday quality sessions" },
+  { effort: "Half pace", pace: "About 9:50", feel: "Your Baltimore effort", use: "District Dash Half" },
 ];
 
-// Blocks follow the spreadsheet's four monthly tabs.
 const BLOCKS = [
-  { name: "🍁 Month 1", weeks: [1, 4], job: "Build the routine: first tempo, hills and MP runs. Long run 8 → 10 mi." },
-  { name: "🍂 Month 2", weeks: [5, 8], job: "Intervals arrive. Long run 11 → 13 mi, then a cutback." },
-  { name: "❄️ Month 3", weeks: [9, 12], job: "Long run 14 → 16 mi with MP steady runs, then a cutback." },
-  { name: "🌨️ Month 4", weeks: [13, 16], job: "18- and 20-milers, then taper to race day." },
+  { name: "✅ Pre-plan base", key: "pre", dates: "Nov 9 – Dec 13", job: "Completed — spreadsheet Weeks 1–5." },
+  { name: "Base", key: "base", weeks: [1, 4], dates: "Dec 14 – Jan 10", job: "Rebuild routine. Easy miles, strides, first 12-miler." },
+  { name: "Build 1", key: "build1", weeks: [5, 10], dates: "Jan 11 – Feb 21", job: "Long run to 16 miles. First tune-up half on Feb 21." },
+  { name: "Build 2", key: "build2", weeks: [11, 15], dates: "Feb 22 – Mar 28", job: "Marathon-pace work, 17-, 18- and 20-milers, Rock 'n' Roll DC Sat Mar 20." },
+  { name: "Taper + race", key: "taper", weeks: [16, 18], dates: "Mar 29 – Apr 18", job: "Cut volume, keep a little sharpness, arrive fresh. Race Sun, Apr 18." },
 ];
 
-const CUTBACK_WEEKS = [4, 8, 12];
-const TAPER_WEEKS = [15, 16];
+const HISTORY_START = new Date(2026, 10, 9); // Mon Nov 9, 2026
+const PLAN_START = new Date(2026, 11, 14);   // Mon Dec 14, 2026
 
-// Runs that were completed before the tracker was set up (weeks 1–5, except Week 5 Sunday abs).
-const PRE_COMPLETED_THROUGH_WEEK = 5;
-const PRE_COMPLETED_EXCEPT = ["w5-sun"];
+// Everything in the history weeks is already done, except P5 Sunday abs (Dec 13).
+const PRE_COMPLETED_EXCEPT = ["p5-sun"];
 
-// One row per spreadsheet line (Wednesday run club omitted).
-// Run:   [day, title, workout, shoe, miles, approx?]   — approx = distance estimated from a time/rep-based workout
-// Cross: [day, "Cross train", focus]
+// ---------- pace strings ----------
+const P = {
+  easy: "Easy 10:45 – 11:15 / mi — full conversation pace",
+  long: "Long 10:45 – 11:30 / mi — easy and patient · gel every 30 – 40 min",
+  longMP: "Long 10:45 – 11:30 / mi, last 2 – 4 mi at MP (10:00) or faster · gel every 30 – 40 min",
+  tempo: "Warm up easy · tempo at 9:30 – 9:45 / mi (comfortably hard) · cool down easy",
+  tempoReps: "Warm up easy · reps at 9:30 – 9:45 / mi · recoveries at easy pace",
+  intervals: "Warm up easy · reps controlled-hard (faster than tempo, not all-out) · easy recoveries",
+  hills: "Warm up easy · strong, controlled uphill efforts · easy jog back down",
+  mp: "Warm up easy · MP block at 10:00 / mi — steady and controlled · cool down easy",
+  strides: "Easy 10:45 – 11:15 / mi, then strides: ~20 s quick and relaxed, not sprints",
+};
+
+const WHY = {
+  guide: "Guide 19 — stable, cushioned trainer for easy miles",
+  guideLong: "Guide 19 — cutback week, save the race shoes",
+  mach: "Mach 6 — light and responsive for faster work",
+  zfMP: "Zoom Fly 6 — race shoe, dialed in at marathon pace",
+  zfLong: "Zoom Fly 6 — race shoe on long runs to rehearse race-day feel",
+  zfHalf: "Zoom Fly 6 — race shoe and full race kit",
+  zfRace: "Zoom Fly 6 — race day. Nothing new.",
+};
+
+// ---------- rows ----------
+// Run:   [day, type, miles, title, workout, pace, shoe, why, notes?, approx?]
+// Cross: XT(day, focus)
 // day: 0 Mon · 1 Tue · 3 Thu · 4 Fri · 5 Sat · 6 Sun
-const XT = (day, focus) => [day, "Cross train", focus];
-const WEEK_DATA = [
-  [1, "", [
-    [0, "Easy + Strides", "4 mi easy + 4 × 20 s strides", "guide", 4],
-    XT(1, "Ass"),
-    [3, "Steady", "4 mi at MP", "zoomfly", 4],
-    XT(4, "Arms"),
-    [5, "Long run", "8 mi easy", "zoomfly", 8],
-    XT(6, "Abs"),
+const XT = (day, focus) => [day, "xtrain", 0, "Cross train", focus];
+const XT3 = [XT(1, "Ass"), XT(4, "Arms"), XT(6, "Abs")];
+const XT2 = [XT(1, "Ass"), XT(4, "Arms")]; // race Sundays — no abs
+
+// History: spreadsheet Weeks 1–5, completed Nov 9 – Dec 13.
+const HISTORY_DATA = [
+  [1, [
+    [0, "easy", 4, "Easy + Strides", "4 mi easy + 4 × 20 s strides", P.strides, "guide", WHY.guide],
+    [3, "steady", 4, "Steady", "4 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 8, "Long run", "8 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
   ]],
-  [2, "", [
-    [0, "Tempo reps", "1 mi easy + 3 × 8 min tempo, 3 min easy between", "mach", 4.5, true],
-    XT(1, "Ass"),
-    [3, "Easy", "4 mi easy", "guide", 4],
-    XT(4, "Arms"),
-    [5, "Long run", "9 mi easy", "zoomfly", 9],
-    XT(6, "Abs"),
+  [2, [
+    [0, "quality", 4.5, "Tempo reps", "1 mi easy + 3 × 8 min tempo, 3 min easy between", P.tempoReps, "mach", WHY.mach, "", true],
+    [3, "easy", 4, "Easy", "4 mi easy", P.easy, "guide", WHY.guide],
+    [5, "long", 9, "Long run", "9 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
   ]],
-  [3, "", [
-    [0, "Hills", "1 mi easy + 6 × 60 – 75 s hill intervals, jog recoveries", "mach", 2.5, true],
-    XT(1, "Ass"),
-    [3, "Steady", "5 mi at MP", "zoomfly", 5],
-    XT(4, "Arms"),
-    [5, "Long run", "10 mi easy", "zoomfly", 10],
-    XT(6, "Abs"),
+  [3, [
+    [0, "quality", 2.5, "Hills", "1 mi easy + 6 × 60 – 75 s hill intervals, jog recoveries", P.hills, "mach", WHY.mach, "", true],
+    [3, "steady", 5, "Steady", "5 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 10, "Long run", "10 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
   ]],
-  [4, "", [
-    [0, "Easy + Strides", "4 mi easy + 4 × 20 s strides", "guide", 4],
-    XT(1, "Ass"),
-    [3, "Easy", "4 mi easy", "guide", 4],
-    XT(4, "Arms"),
-    [5, "Long run", "8 mi easy", "guide", 8],
-    XT(6, "Abs"),
+  [4, [
+    [0, "easy", 4, "Easy + Strides", "4 mi easy + 4 × 20 s strides", P.strides, "guide", WHY.guide],
+    [3, "easy", 4, "Easy", "4 mi easy", P.easy, "guide", WHY.guide],
+    [5, "long", 8, "Long run", "8 mi easy", P.long, "guide", WHY.guideLong],
+    ...XT3,
   ]],
-  [5, "", [
-    [0, "Tempo", "1 mi easy + 20 min tempo", "mach", 3, true],
-    XT(1, "Ass"),
-    [3, "Steady", "5 mi at MP", "zoomfly", 5],
-    XT(4, "Arms"),
-    [5, "Long run", "11 mi easy", "zoomfly", 11],
-    XT(6, "Abs"),
-  ]],
-  [6, "", [
-    [0, "Intervals", "1 mi easy + 5 × 800 m intervals, 400 m easy between", "mach", 4.5, true],
-    XT(1, "Ass"),
-    [3, "Easy", "4 mi easy", "guide", 4],
-    XT(4, "Arms"),
-    [5, "Long run", "12 mi easy", "zoomfly", 12],
-    XT(6, "Abs"),
-  ]],
-  [7, "", [
-    [0, "Hills", "1 mi easy + 8 × 60 s hill intervals, jog recoveries", "mach", 2.5, true],
-    XT(1, "Ass"),
-    [3, "Steady", "6 mi at MP", "zoomfly", 6],
-    XT(4, "Arms"),
-    [5, "Long run", "13 mi easy", "zoomfly", 13],
-    XT(6, "Abs"),
-  ]],
-  [8, "", [
-    [0, "Easy + Strides", "4 mi easy + 4 × 20 s strides", "guide", 4],
-    XT(1, "Ass"),
-    [3, "Easy", "4 mi easy", "guide", 4],
-    XT(4, "Arms"),
-    [5, "Long run", "10 mi easy", "guide", 10],
-    XT(6, "Abs"),
-  ]],
-  [9, "", [
-    [0, "Tempo reps", "1 mi easy + 3 × 10 min tempo, 3 min easy between", "mach", 5, true],
-    XT(1, "Ass"),
-    [3, "Steady", "5 mi at MP", "zoomfly", 5],
-    XT(4, "Arms"),
-    [5, "Long run", "14 mi easy", "zoomfly", 14],
-    XT(6, "Abs"),
-  ]],
-  [10, "", [
-    [0, "Intervals", "1 mi easy + 6 × 800 m intervals, 400 m easy between", "mach", 5.3, true],
-    XT(1, "Ass"),
-    [3, "Easy", "5 mi easy", "guide", 5],
-    XT(4, "Arms"),
-    [5, "Long run", "15 mi easy", "zoomfly", 15],
-    XT(6, "Abs"),
-  ]],
-  [11, "", [
-    [0, "Tempo", "1 mi easy + 25 min tempo", "mach", 3.5, true],
-    XT(1, "Ass"),
-    [3, "Steady", "6 mi at MP", "zoomfly", 6],
-    XT(4, "Arms"),
-    [5, "Long run", "16 mi easy", "zoomfly", 16],
-    XT(6, "Abs"),
-  ]],
-  [12, "", [
-    [0, "Easy + Strides", "4 mi easy + 4 × 20 s strides", "guide", 4],
-    XT(1, "Ass"),
-    [3, "Easy", "4 mi easy", "guide", 4],
-    XT(4, "Arms"),
-    [5, "Long run", "12 mi easy", "guide", 12],
-    XT(6, "Abs"),
-  ]],
-  [13, "", [
-    [0, "Tempo reps", "1 mi easy + 4 × 1 mi tempo, 3 min easy between", "mach", 5.8, true],
-    XT(1, "Ass"),
-    [3, "Steady", "6 mi at MP", "zoomfly", 6],
-    XT(4, "Arms"),
-    [5, "Long run", "18 mi easy", "zoomfly", 18],
-    XT(6, "Abs"),
-  ]],
-  [14, "", [
-    [0, "Tempo", "1 mi easy + 30 min tempo", "mach", 4, true],
-    XT(1, "Ass"),
-    [3, "Easy", "5 mi easy", "guide", 5],
-    XT(4, "Arms"),
-    [5, "Long run", "20 mi easy", "zoomfly", 20],
-    XT(6, "Abs"),
-  ]],
-  [15, "", [
-    [0, "Easy + Strides", "4 mi easy + 4 × 20 s strides", "guide", 4],
-    XT(1, "Ass"),
-    [3, "Steady", "5 mi at MP", "zoomfly", 5],
-    XT(4, "Arms"),
-    [5, "Long run", "12 mi easy", "zoomfly", 12],
-    XT(6, "Abs"),
-  ]],
-  [16, "Race week. Drive up Saturday Apr 17 — packet pickup, recon the start, kit laid out, in bed early.", [
-    [0, "Easy", "4 mi easy", "guide", 4],
-    XT(1, "Ass"),
-    [3, "Tune up", "3 mi easy + 4 × 1 min intervals, 1 min walk between", "mach", 3.5, true],
-    XT(4, "Arms"),
-    [5, "Shakeout", "15 – 20 min easy", "guide", 1.5, true],
-    [6, "RACE", "26.2 mi — Delaware Marathon, 7:00 AM, Tubman Garrett Riverfront Park", "zoomfly", 26.2],
+  [5, [
+    [0, "quality", 3, "Tempo", "1 mi easy + 20 min tempo", P.tempo, "mach", WHY.mach, "", true],
+    [3, "steady", 5, "Steady", "5 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 11, "Long run", "11 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
   ]],
 ];
 
-const TYPE_BY_TITLE = {
-  "Easy": "easy",
-  "Easy + Strides": "easy",
-  "Shakeout": "easy",
-  "Tempo": "quality",
-  "Tempo reps": "quality",
-  "Intervals": "quality",
-  "Hills": "quality",
-  "Tune up": "quality",
-  "Steady": "steady",
-  "Long run": "long",
-  "RACE": "marathon",
-  "Cross train": "xtrain",
-};
+// Plan: PDF Weeks 1–18. [week, focus, note, rows]
+const PLAN_DATA = [
+  [1, "Routine first. Relearn the 3-day rhythm.", "", [
+    [0, "easy", 5, "Easy run", "5 mi easy", P.easy, "guide", WHY.guide],
+    [3, "easy", 7, "Easy + strides", "7 mi, incl. 6 strides", P.strides, "guide", WHY.guide],
+    [5, "long", 10, "Long run", "10 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [2, "Holiday week — done beats perfect. Shift days, keep all three runs.", "", [
+    [0, "easy", 5, "Easy run", "5 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 8, "Tempo", "8 mi, incl. 20 min tempo", P.tempo, "mach", WHY.mach],
+    [5, "long", 11, "Long run", "11 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [3, "First 12-miler. Long-run fueling practice starts now.", "", [
+    [0, "easy", 6, "Easy run", "6 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 8, "Tempo", "8 mi, incl. 2 × 10 min tempo", P.tempoReps, "mach", WHY.mach],
+    [5, "long", 12, "Long run", "12 mi easy — fueling rehearsal (gel every 30 – 40 min)", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [4, "Cutback. Absorb the block, sleep, reset.", "", [
+    [0, "easy", 4, "Easy run", "4 mi easy", P.easy, "guide", WHY.guide],
+    [3, "easy", 7, "Easy + strides", "7 mi easy + strides", P.strides, "guide", WHY.guide],
+    [5, "long", 9, "Long run", "9 mi easy", P.long, "guide", WHY.guideLong],
+    ...XT3,
+  ]],
+  [5, "Long run past half distance. Gel every 30 – 40 min.", "", [
+    [0, "easy", 6, "Easy run", "6 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 9, "Tempo", "9 mi, incl. 25 min tempo", P.tempo, "mach", WHY.mach],
+    [5, "long", 13, "Long run", "13 mi — finish the last 2 – 4 mi at MP or faster", P.longMP, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [6, "First intervals. Hard means controlled, not all-out.", "", [
+    [0, "easy", 7, "Easy run", "7 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 9, "Intervals", "9 mi, incl. 5 × 3 min hard", P.intervals, "mach", WHY.mach],
+    [5, "long", 14, "Long run", "14 mi — finish the last 2 – 4 mi at MP or faster", P.longMP, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [7, "First marathon-pace taste.", "Optional: Sun Jan 31 Little Patuxent River trail half (Columbia, MD) — easy fun only, and drop Monday if you run it.", [
+    [0, "easy", 7, "Easy run", "7 mi easy", P.easy, "guide", WHY.guide],
+    [3, "steady", 9, "Marathon pace", "9 mi, incl. 3 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 15, "Long run", "15 mi — finish the last 2 – 4 mi at MP or faster", P.longMP, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [8, "Cutback. Check shoe wear — order replacements before you need them.", "", [
+    [0, "easy", 5, "Easy run", "5 mi easy", P.easy, "guide", WHY.guide],
+    [3, "easy", 8, "Easy + strides", "8 mi easy + strides", P.strides, "guide", WHY.guide],
+    [5, "long", 10, "Long run", "10 mi easy", P.long, "guide", WHY.guideLong],
+    ...XT3,
+  ]],
+  [9, "Biggest long run yet.", "Sat Feb 13 Falling for You Half (Potomac) can serve as the first 13.1 of the long run — add an easy 3 after, no racing it.", [
+    [0, "easy", 7, "Easy run", "7 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 9, "Tempo", "9 mi, incl. 30 min tempo", P.tempo, "mach", WHY.mach],
+    [5, "long", 16, "Long run", "16 mi — finish the last 2 – 4 mi at MP or faster", P.longMP, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [10, "First tune-up: race it at half effort and practice the race-morning routine end to end.", "District Dash Half replaces this week's long run — no Saturday run. Enter before the Jan 31 price rise ($70).", [
+    [0, "easy", 5, "Easy run", "5 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 7, "Tempo", "7 mi, incl. 15 min tempo", P.tempo, "mach", WHY.mach],
+    [6, "race", 13.1, "District Dash Half", "RACE — Georgetown, DC. Flat C&O Canal towpath. Full race-morning rehearsal: wake-up, breakfast, gear, warm-up.", "Half effort ≈ 9:50 / mi — match Baltimore on a flat course", "zoomfly", WHY.zfHalf],
+    ...XT2,
+  ]],
+  [11, "Recovery from District Dash. Easy means easy all week.", "", [
+    [0, "easy", 5, "Easy run", "5 mi easy — short and easy after the race", P.easy, "guide", WHY.guide],
+    [3, "easy", 7, "Easy + strides", "7 mi easy + strides", P.strides, "guide", WHY.guide],
+    [5, "long", 12, "Long run", "12 mi easy", P.long, "guide", WHY.guideLong],
+    ...XT3,
+  ]],
+  [12, "Marathon pace becomes real.", "Optional: Sat Mar 6 Half Donkey (Alexandria) as the middle 13.1 of the 17 — steady, not raced.", [
+    [0, "easy", 7, "Easy run", "7 mi easy", P.easy, "guide", WHY.guide],
+    [3, "steady", 10, "Marathon pace", "10 mi, incl. 4 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 17, "Long run", "17 mi — finish the last 2 – 4 mi at MP or faster", P.longMP, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [13, "18-miler: the dress rehearsal for fueling and late-run form.", "", [
+    [0, "easy", 8, "Easy run", "8 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 10, "Tempo", "10 mi, incl. 2 × 20 min tempo", P.tempoReps, "mach", WHY.mach],
+    [5, "long", 18, "18-miler", "18 mi — last 3 mi at MP or faster. Full fueling rehearsal.", P.longMP, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [14, "Big prep run: Rock 'n' Roll DC — the rehearsal for Delaware.", "Test the complete race kit: shoes, socks, shorts, anti-chafe, bib belt/pins, gels. Anything untested does not travel to Wilmington.", [
+    [0, "easy", 6, "Easy run", "6 mi easy", P.easy, "guide", WHY.guide],
+    [3, "steady", 8, "Marathon pace", "8 mi, incl. 15 min at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "race", 13.1, "Rock 'n' Roll DC Half", "RACE — Washington, DC. Hilly monuments course. First 8 mi locked at MP (10:00), then progress only if you feel strong. Don't chase the climbs.", "MP 10:00 / mi for 8 mi, then progress", "zoomfly", WHY.zfHalf],
+    ...XT3,
+  ]],
+  [15, "Peak week. After this, the work is done — the taper just reveals it.", "", [
+    [0, "easy", 8, "Easy run", "8 mi easy", P.easy, "guide", WHY.guide],
+    [3, "steady", 10, "Marathon pace", "10 mi, incl. 5 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 20, "20-miler", "20 mi — negative-split rehearsal: first 16 easy, last 4 at MP or faster", "First 16 at 10:45 – 11:30, last 4 at 10:00 or faster · gel every 30 – 40 min", "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [16, "Taper 1.", "Optional: Sat Apr 3 Salisbury Half as this long run — easy effort only, walk the aid stations, no time goal.", [
+    [0, "easy", 6, "Easy run", "6 mi easy", P.easy, "guide", WHY.guide],
+    [3, "steady", 8, "Marathon pace", "8 mi, incl. 3 mi at MP", P.mp, "zoomfly", WHY.zfMP],
+    [5, "long", 14, "Long run", "14 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [17, "Taper 2.", "Do NOT race Sun Apr 11 Coastal Delaware Half — seven days out, a hard 13.1 costs you the marathon.", [
+    [0, "easy", 5, "Easy run", "5 mi easy", P.easy, "guide", WHY.guide],
+    [3, "quality", 6, "Tempo", "6 mi, incl. 20 min tempo", P.tempo, "mach", WHY.mach],
+    [5, "long", 10, "Long run", "10 mi easy", P.long, "zoomfly", WHY.zfLong],
+    ...XT3,
+  ]],
+  [18, "Race week. Arrive fresh.", "Drive up Saturday Apr 17 — packet pickup, recon the start, kit laid out, in bed early. Keep Friday's arms session light.", [
+    [0, "easy", 4, "Easy run", "4 mi easy", P.easy, "guide", WHY.guide],
+    [3, "easy", 5, "Shakeout + strides", "5 mi shakeout + strides", P.strides, "mach", WHY.mach],
+    [6, "marathon", 26.2, "Delaware Marathon", "RACE — 7:00 AM, Tubman Garrett Riverfront Park. Miles 1 – 13 at ≈ 10:10, miles 14 – 26.2 at ≈ 9:50. Gel every 30 – 40 min (≈ mi 4, 8, 12, 16, 20, 23).", "First 2 mi 10:10 – 10:15 · halfway ≈ 2:13 · home at 9:50 · finish under 4:22", "zoomfly", WHY.zfRace, "4:30 wake · leave 5:45 · arrive 6:00 · see the Race plan tab."],
+    ...XT2,
+  ]],
+];
 
-const PACE_BY_TITLE = {
-  "Easy": "Easy 10:45 – 11:15 / mi — full conversation pace",
-  "Easy + Strides": "Easy 10:45 – 11:15 / mi, then 20 s strides: quick and relaxed, not sprints",
-  "Shakeout": "Very easy — just loosen the legs",
-  "Tempo": "Warm up easy · tempo at 9:30 – 9:45 / mi (comfortably hard)",
-  "Tempo reps": "Warm up easy · reps at 9:30 – 9:45 / mi · recoveries at easy pace",
-  "Intervals": "Warm up easy · reps controlled-hard (faster than tempo, not all-out) · easy recoveries",
-  "Hills": "Warm up easy · strong, controlled uphill efforts · easy jog back down",
-  "Tune up": "Easy 10:45 – 11:15 / mi · 1 min pickups quick but relaxed",
-  "Steady": "Marathon pace 10:00 / mi — steady and controlled",
-  "Long run": "Long 10:45 – 11:30 / mi — easy and patient · gel every 30 – 40 min",
-  "RACE": "Miles 1 – 13 ≈ 10:10 / mi · miles 14 – 26.2 ≈ 9:50 / mi · finish under 4:22",
-};
-
-function shoeWhy(shoe, type) {
-  if (shoe === "guide") return "Guide 19 — stable, cushioned trainer for easy miles";
-  if (shoe === "mach") return "Mach 6 — light and responsive for faster work";
-  if (type === "marathon") return "Zoom Fly 6 — race day. Nothing new.";
-  if (type === "steady") return "Zoom Fly 6 — race shoe, dialed in at marathon pace";
-  return "Zoom Fly 6 — race shoe on long runs to rehearse race-day feel";
-}
-
-const RUN_NOTES = {
-  "w16-sat": "Day before the race: drive to Wilmington, packet pickup, carb-forward dinner, kit laid out.",
-  "w16-sun": "4:30 wake · leave 5:45 · arrive 6:00 · first 2 mi at 10:10 – 10:15. Gel ≈ mi 4, 8, 12, 16, 20, 23. See the Race plan tab.",
-};
-
+// ---------- build ----------
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const PLAN_START = new Date(2026, 11, 28); // Mon Dec 28, 2026 (local)
 
 function isoDate(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-
 function shortDate(d) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-const WEEKS = WEEK_DATA.map(([week, note, rows]) => {
-  const monday = new Date(PLAN_START);
-  monday.setDate(monday.getDate() + (week - 1) * 7);
+function buildWeek({ key, num, label, history, start, focus, note, rows }) {
+  const monday = new Date(start);
+  monday.setDate(monday.getDate() + (num - 1) * 7);
   const sunday = new Date(monday);
   sunday.setDate(sunday.getDate() + 6);
-  const block = BLOCKS.find((b) => week >= b.weeks[0] && week <= b.weeks[1]).name;
-  const items = rows.map((row) => {
-    const [offset, title] = row;
-    const type = TYPE_BY_TITLE[title];
-    const d = new Date(monday);
-    d.setDate(d.getDate() + offset);
-    const id = `w${week}-${DAY_NAMES[offset].toLowerCase()}`;
-    if (type === "xtrain") {
-      return { id, week, date: isoDate(d), day: DAY_NAMES[offset], type, miles: 0, title, workout: row[2], shoe: null };
-    }
-    const [, , workout, shoe, miles, approx] = row;
-    return {
-      id,
-      week,
-      date: isoDate(d),
-      day: DAY_NAMES[offset],
-      type,
-      miles,
-      approx: !!approx,
-      title: title === "RACE" ? "Delaware Marathon" : title,
-      workout,
-      pace: PACE_BY_TITLE[title],
-      shoe,
-      why: shoeWhy(shoe, type),
-      notes: RUN_NOTES[id] || "",
-    };
-  });
+  const block = history
+    ? BLOCKS[0].name
+    : BLOCKS.find((b) => b.weeks && num >= b.weeks[0] && num <= b.weeks[1]).name;
+  const items = rows
+    .map(([offset, type, miles, title, workout, pace, shoe, why, notes, approx]) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + offset);
+      const base = { id: `${key}-${DAY_NAMES[offset].toLowerCase()}`, weekKey: key, date: isoDate(d), day: DAY_NAMES[offset], offset, type, title, workout };
+      if (type === "xtrain") return { ...base, miles: 0, shoe: null };
+      return { ...base, miles, approx: !!approx, pace, shoe, why, notes: notes || "" };
+    })
+    .sort((a, b) => a.offset - b.offset);
   return {
-    week,
+    key,
+    num,
+    label,
+    history,
     dates: `${shortDate(monday)} – ${shortDate(sunday)}`,
-    note,
+    focus: focus || "",
+    note: note || "",
     block,
-    cutback: CUTBACK_WEEKS.includes(week),
-    taper: TAPER_WEEKS.includes(week),
+    cutback: !history && [4, 8, 11].includes(num),
+    taper: !history && num >= 16,
     items,
     runs: items.filter((i) => i.type !== "xtrain"),
     xtrain: items.filter((i) => i.type === "xtrain"),
   };
-});
+}
+
+const WEEKS = [
+  ...HISTORY_DATA.map(([num, rows]) =>
+    buildWeek({ key: `p${num}`, num, label: `P${num}`, history: true, start: HISTORY_START, focus: "Spreadsheet Week " + num + " — completed.", rows })),
+  ...PLAN_DATA.map(([num, focus, note, rows]) =>
+    buildWeek({ key: `w${num}`, num, label: String(num), history: false, start: PLAN_START, focus, note, rows })),
+];
+const WEEK_BY_KEY = Object.fromEntries(WEEKS.map((w) => [w.key, w]));
+const PLAN_WEEKS = WEEKS.filter((w) => !w.history);
 
 const ITEMS = WEEKS.flatMap((w) => w.items);
 const RUNS = WEEKS.flatMap((w) => w.runs);
 const XTRAIN = WEEKS.flatMap((w) => w.xtrain);
-const PRE_COMPLETED = ITEMS
-  .filter((i) => i.week <= PRE_COMPLETED_THROUGH_WEEK && !PRE_COMPLETED_EXCEPT.includes(i.id))
+const PRE_COMPLETED = WEEKS.filter((w) => w.history)
+  .flatMap((w) => w.items)
+  .filter((i) => !PRE_COMPLETED_EXCEPT.includes(i.id))
   .map((i) => i.id);
 
+// ---------- reference ----------
 const SIDEWAYS = [
-  ["Protect order", "Saturday long run first, Monday quality second, Thursday third. Never stack two hard days back to back to \"catch up.\""],
-  ["Miss a Monday workout", "Let it go, or do a short version (15 – 20 min tempo) as the warm-up to Thursday. Don't add it on top of the long run."],
-  ["Miss a Thursday run", "Nothing changes — keep the week moving."],
-  ["Miss the Saturday long run", "Move it to Sunday and make Monday easy. It never moves to the following Saturday on top of the next long run."],
-  ["Sick or a niggle that changes your stride", "Take the week off running. Sharp pain, pain that worsens mid-run, or pain still there days later — stop and get it checked."],
-  ["Two bad weeks in a row", "Repeat the last good week instead of jumping ahead. The long-run sequence — 14, 15, 16, 18, 20 — matters more than the calendar."],
+  ["Miss Monday", "Nothing changes. Monday is the most expendable run in the plan."],
+  ["Miss Thursday", "Do a shorter version Saturday before the long run (15 – 20 min tempo as a warm-up), or let it go. Do not move quality to Friday."],
+  ["Miss Saturday", "The long run moves to Sunday and Monday becomes a rest day. It never moves to the following Saturday on top of the next long run."],
+  ["Sick or a niggle that changes your stride", "Take the week off running. Sharp pain, pain that worsens mid-run, or pain still there Monday after Saturday — stop and get it checked."],
+  ["Two bad weeks in a row", "Repeat the last good week instead of jumping to the scheduled one. The long-run sequence — 16, 17, 18, 20 — matters more than the calendar."],
+  ["Protect order", "Saturday first, Thursday second, Monday last. Cross-training is the first thing to drop in a rough week. Never stack two hard days back to back to \"catch up.\""],
 ];
 
 const RACES = [
-  ["Sun Jan 31", "Little Patuxent River Half", "Columbia, MD — trail", "Optional fun. Easy effort only."],
-  ["Sat Feb 13", "Falling for You Half", "Potomac, MD", "Could cover long-run miles. Do not race it."],
-  ["Sun Feb 21", "District Dash Half", "Georgetown, DC — flat C&O towpath", "Tune-up option. $70 until Jan 31."],
-  ["Sat Mar 6", "Half Donkey", "Alexandria, VA — Mount Vernon Trail", "Optional, steady effort inside a long run."],
-  ["Sun Mar 14", "St. Patrick's Half", "Georgetown, DC", "Skip if running Rock 'n' Roll DC."],
-  ["Sat Mar 20", "Rock 'n' Roll DC", "Washington, DC — hilly, monuments", "Dress-rehearsal option: first 8 mi at MP, full race kit."],
-  ["Sun Mar 21", "Love Run Philadelphia Half", "Philadelphia, PA", "Skip — too close to other prep races."],
-  ["Sat Apr 3", "Salisbury Half", "Salisbury, MD — flat and fast", "Easy only, if at all."],
+  ["Sun Jan 31", "Little Patuxent River Half", "Columbia, MD — trail", "Optional fun. Easy effort only. Drop Monday if you run it."],
+  ["Sat Feb 13", "Falling for You Half", "Potomac, MD", "Use as Week 9 long-run miles. Do not race it."],
+  ["Sun Feb 21", "District Dash Half ★", "Georgetown, DC — flat C&O towpath", "In the plan. First tune-up — race it. $70 until Jan 31."],
+  ["Sat Mar 6", "Half Donkey", "Alexandria, VA — Mount Vernon Trail", "Optional. Fits inside the Week 12 17-miler at steady effort."],
+  ["Sun Mar 14", "St. Patrick's Half", "Georgetown, DC", "Skip — too close to Rock 'n' Roll DC."],
+  ["Sat Mar 20", "Rock 'n' Roll DC ★", "Washington, DC — hilly, monuments", "In the plan. The big rehearsal: first 8 mi at MP, full race kit."],
+  ["Sun Mar 21", "Love Run Philadelphia Half", "Philadelphia, PA", "Skip — the day after Rock 'n' Roll DC."],
+  ["Sat Apr 3", "Salisbury Half (optional)", "Salisbury, MD — flat and fast", "Easy only, as the Week 16 long run."],
   ["Sun Apr 11", "Coastal Delaware Half", "Rehoboth Beach, DE", "Do NOT race. Seven days before the marathon."],
 ];
 
@@ -340,9 +341,9 @@ const SPLITS = [
 ];
 
 const PACK_LIST = [
-  "Nike Zoom Fly 6",
+  "Nike Zoom Fly 6 (race pair)",
   "Race socks",
-  "Shorts and top tested on a long run",
+  "Shorts and top worn at Rock 'n' Roll DC",
   "Bib and pins / bib belt",
   "6 gels + 1 spare",
   "Anti-chafe",

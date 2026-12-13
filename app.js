@@ -1,8 +1,9 @@
 (() => {
   "use strict";
 
-  const KEY = "marathonProgress.v2";
-  const SEED_KEY = "marathonSeeded.v2";
+  const KEY = "marathonProgress.v3";
+  const SEED_KEY = "marathonSeeded.v3";
+  const OLD_KEY = "marathonProgress.v2";
   const PACK_KEY = "marathonPackList.v1";
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -15,6 +16,18 @@
     try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage unavailable */ }
   }
   let progress = load(KEY);
+
+  // Carry over anything logged under the previous version: its Weeks 1–5 are now history weeks P1–P5.
+  (function migrate() {
+    let hasNew = false;
+    try { hasNew = localStorage.getItem(KEY) !== null; } catch { /* ignore */ }
+    if (hasNew) return;
+    const old = load(OLD_KEY);
+    for (const [id, val] of Object.entries(old)) {
+      const m = /^w([1-5])-(\w+)$/.exec(id);
+      if (m) progress[`p${m[1]}-${m[2]}`] = val;
+    }
+  })();
 
   // Mark runs/workouts completed before the tracker existed (once per device).
   (function seed() {
@@ -41,7 +54,7 @@
     return isFinite(m) && m > 0 ? m : r.miles;
   };
   const sum = (arr, f) => arr.reduce((a, x) => a + f(x), 0);
-  const typeLabel = { easy: "Easy", quality: "Quality", steady: "Steady · MP", long: "Long", marathon: "Race", xtrain: "Cross train" };
+  const typeLabel = { easy: "Easy", quality: "Quality", steady: "Steady · MP", long: "Long", race: "Half race", marathon: "Marathon", xtrain: "Cross train" };
   const miLabel = (r) => `${r.approx ? "≈" : ""}${fmtMi(r.miles)} mi`;
 
   function parseTime(str) {
@@ -61,22 +74,27 @@
     return t && mi > 0 ? fmtPace(t / mi) : null;
   }
 
+  // Key of the week containing today (e.g. "p5" or "w3").
   function currentWeek() {
     const t = todayISO();
     for (const w of WEEKS) {
-      if (t <= w.items[w.items.length - 1].date) return w.week;
+      if (t <= w.items[w.items.length - 1].date) return w.key;
     }
-    return WEEKS.length;
+    return WEEKS[WEEKS.length - 1].key;
   }
 
   // ---------- countdown ----------
   function renderCountdown() {
     const days = Math.ceil((parseISO(RACE.date) - parseISO(todayISO())) / 86400000);
-    const wk = currentWeek();
-    const startDays = Math.ceil((parseISO(ITEMS[0].date) - parseISO(todayISO())) / 86400000);
+    const wk = WEEK_BY_KEY[currentWeek()];
+    const planStart = PLAN_WEEKS[0].items[0].date;
+    const startDays = Math.ceil((parseISO(planStart) - parseISO(todayISO())) / 86400000);
+    const phase = wk.history
+      ? `<strong>${startDays > 0 ? `Plan starts in ${startDays}d` : "Plan starts today"}</strong><span>${fmtDate(planStart)} · 18-week block</span>`
+      : `<strong>Week ${wk.num}</strong><span>of ${PLAN_WEEKS.length} · ${esc(wk.block)}</span>`;
     $("#countdown").innerHTML = `
       <div><strong>${days > 0 ? days : days === 0 ? "Today!" : "Done"}</strong><span>${days > 0 ? "days to race" : "race day"}</span></div>
-      <div><strong>${startDays > 0 ? `Starts in ${startDays}d` : `Week ${wk}`}</strong><span>${startDays > 0 ? fmtDate(ITEMS[0].date) : `of ${WEEKS.length} · ${WEEKS[wk - 1].block}`}</span></div>`;
+      <div>${phase}</div>`;
   }
 
   // ---------- summary ----------
@@ -103,7 +121,7 @@
       else break;
     }
     const missed = RUNS.filter((r) => r.date < t && !isDone(r)).length;
-    const longest = Math.max(0, ...done.filter((r) => r.type === "long" || r.type === "marathon").map(loggedMiles));
+    const longest = Math.max(0, ...done.filter((r) => ["long", "race", "marathon"].includes(r.type)).map(loggedMiles));
     const xDone = XTRAIN.filter(isDone).length;
 
     $("#stats").innerHTML = [
@@ -132,11 +150,11 @@
     }
     const isToday = next.date === t;
     const shoe = SHOES[next.shoe];
-    const wk = WEEKS[next.week - 1];
-    const longRun = wk.runs.find((r) => r.type === "long" || r.type === "marathon");
+    const wk = WEEK_BY_KEY[next.weekKey];
+    const longRun = wk.runs.find((r) => ["long", "race", "marathon"].includes(r.type));
     el.className = "card next" + (isToday ? " today" : "");
     el.innerHTML = `
-      <span class="label">${isToday ? "Today's run" : next.date < t ? "Overdue run" : "Next run"} · Week ${next.week}</span>
+      <span class="label">${isToday ? "Today's run" : next.date < t ? "Overdue run" : "Next run"} · ${wk.history ? "Pre-plan week " + wk.num : "Week " + wk.num}</span>
       <h2>${esc(next.title)} — ${miLabel(next)}</h2>
       <div class="grid">
         <div><b>When</b>${fmtDate(next.date)}</div>
@@ -145,7 +163,8 @@
         <div><b>Shoe</b><span class="shoe-badge" style="--c:${shoe.color}">${shoe.name}</span><br><small>${esc(next.why)}</small></div>
       </div>
       ${next.notes ? `<p class="week-note">${esc(next.notes)}</p>` : ""}
-      <p class="focus"><b>This week:</b> ${fmtMi(sum(wk.runs, (r) => r.miles))} mi planned${longRun ? ` · ${esc(longRun.title.toLowerCase())} ${fmtMi(longRun.miles)} mi` : ""}${wk.cutback ? " · cutback week" : ""}${wk.taper ? " · taper" : ""}</p>
+      <p class="focus"><b>This week:</b> ${esc(wk.focus)} <span class="hint">(${fmtMi(sum(wk.runs, (r) => r.miles))} mi planned${longRun ? ` · ${esc(longRun.title)} ${fmtMi(longRun.miles)} mi` : ""})</span></p>
+      ${wk.note && next.type !== "xtrain" ? `<p class="week-note">${esc(wk.note)}</p>` : ""}
       ${xLine}
       <div class="btn-row"><button class="btn" data-log="${next.id}">✓ Log this run</button></div>`;
   }
@@ -154,25 +173,31 @@
   function renderChart() {
     const svg = $("#chart");
     const W = 720, H = 220, padL = 28, padB = 28, padT = 18;
-    const max = 30;
+    const max = 40;
     const bw = (W - padL - 10) / WEEKS.length;
     const y = (v) => H - padB - (Math.min(v, max) / max) * (H - padB - padT);
     const cw = currentWeek();
     let out = "";
-    for (const g of [10, 20, 30]) {
+    for (const g of [10, 20, 30, 40]) {
       out += `<line x1="${padL}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="currentColor" opacity=".08"/><text x="2" y="${y(g) + 4}">${g}</text>`;
+    }
+    const firstPlan = WEEKS.findIndex((w) => !w.history);
+    if (firstPlan > 0) {
+      const sx = padL + firstPlan * bw;
+      out += `<line x1="${sx}" x2="${sx}" y1="${padT - 6}" y2="${H - padB}" stroke="currentColor" opacity=".25" stroke-dasharray="3 3"/>`;
+      out += `<text x="${padL + 2}" y="${padT - 6}">completed base</text><text x="${sx + 4}" y="${padT - 6}">18-week plan →</text>`;
     }
     WEEKS.forEach((w, i) => {
       const training = w.runs.filter((r) => r.type !== "marathon");
       const trainMi = sum(training, (r) => r.miles);
       const doneMi = sum(training, loggedMiles);
       const x = padL + i * bw + bw * 0.15, bwi = bw * 0.7;
-      out += `<rect class="bar-plan" x="${x}" y="${y(trainMi)}" width="${bwi}" height="${H - padB - y(trainMi)}" rx="3" opacity="${w.taper ? 0.6 : 1}"><title>Week ${w.week}: ${fmtMi(doneMi)} / ${fmtMi(trainMi)} mi</title></rect>`;
+      out += `<rect class="bar-plan" x="${x}" y="${y(trainMi)}" width="${bwi}" height="${H - padB - y(trainMi)}" rx="3" opacity="${w.taper ? 0.6 : 1}"><title>${w.history ? "Pre-plan week " : "Week "}${w.num}: ${fmtMi(doneMi)} / ${fmtMi(trainMi)} mi</title></rect>`;
       if (doneMi > 0) out += `<rect class="bar-done" x="${x}" y="${y(doneMi)}" width="${bwi}" height="${H - padB - y(doneMi)}" rx="3"/>`;
-      if (w.week === cw) out += `<rect class="bar-cur" x="${x - 2}" y="${y(trainMi) - 2}" width="${bwi + 4}" height="${H - padB - y(trainMi) + 4}" rx="4"/>`;
+      if (w.key === cw) out += `<rect class="bar-cur" x="${x - 2}" y="${y(trainMi) - 2}" width="${bwi + 4}" height="${H - padB - y(trainMi) + 4}" rx="4"/>`;
       out += `<text class="num" x="${x + bwi / 2}" y="${y(trainMi) - 5}" text-anchor="middle">${Math.round(trainMi)}</text>`;
-      out += `<text x="${x + bwi / 2}" y="${H - 10}" text-anchor="middle">${w.week}</text>`;
-      const lr = w.runs.find((r) => r.type === "long" || r.type === "marathon");
+      out += `<text x="${x + bwi / 2}" y="${H - 10}" text-anchor="middle">${w.label}</text>`;
+      const lr = w.runs.find((r) => ["long", "race", "marathon"].includes(r.type));
       if (lr) out += `<circle class="dot" cx="${x + bwi / 2}" cy="${y(lr.miles)}" r="${isDone(lr) ? 5 : 3.5}" ${isDone(lr) ? "" : 'fill-opacity=".45"'}><title>${esc(lr.title)}: ${lr.miles} mi</title></circle>`;
     });
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -188,7 +213,7 @@
     for (const w of WEEKS) {
       if (w.block !== lastBlock) {
         const b = BLOCKS.find((x) => x.name === w.block);
-        html += `<h3 class="block-title">${b.name} · Weeks ${b.weeks[0]}–${b.weeks[1]} · ${b.job}</h3>`;
+        html += `<h3 class="block-title">${esc(b.name)} · ${b.weeks ? `Weeks ${b.weeks[0]}–${b.weeks[1]}` : b.dates} · ${esc(b.job)}</h3>`;
         lastBlock = w.block;
       }
       const planned = sum(w.runs, (r) => r.miles);
@@ -197,17 +222,18 @@
       const plannedDone = sum(w.runs.filter(isDone), (r) => r.miles);
       const allDone = runsDone === w.runs.length && xDone === w.xtrain.length;
       const tags = [w.cutback ? "Cutback" : "", w.taper ? "Taper" : ""].filter(Boolean).join(" · ");
-      html += `<details class="week${w.week === cw ? " current" : ""}" data-week="${w.week}" ${openWeeks.has(w.week) ? "open" : ""}>
+      html += `<details class="week${w.key === cw ? " current" : ""}${w.history ? " history" : ""}" data-week="${w.key}" ${openWeeks.has(w.key) ? "open" : ""}>
         <summary>
-          <div class="wk-num">${w.week}</div>
+          <div class="wk-num">${w.label}</div>
           <div class="wk-main">
-            <div class="dates">${w.dates}${w.week === cw ? " · this week" : ""}</div>
+            <div class="dates">${w.dates}${w.key === cw ? " · this week" : ""}</div>
             <div class="meta">${fmtMi(planned)} mi · ${runsDone}/${w.runs.length} runs · ${xDone}/${w.xtrain.length} cross${tags ? " · " + tags : ""}</div>
             <div class="wk-bar"><i style="width:${(plannedDone / planned) * 100}%"></i></div>
           </div>
           <div class="wk-check">${allDone ? "✅" : ""}</div>
         </summary>
         <div class="wk-body">
+          ${w.focus ? `<p class="focus">${esc(w.focus)}</p>` : ""}
           ${w.note ? `<p class="week-note">${esc(w.note)}</p>` : ""}
           ${w.items.map((r) => (r.type === "xtrain" ? xtrainHTML(r, t) : runHTML(r, t))).join("")}
         </div>
@@ -274,7 +300,7 @@
       const scale = 400;
       const status = logged >= 400 ? "🔴 Retire this pair" : logged >= 300 ? "🟠 Getting worn — order a replacement" : "🟢 Good";
       const raceNote = key === "zoomfly"
-        ? `<p class="hint">≈${fmtMi(sum(preRace, (r) => r.miles))} mi planned in these before race day, plus 26.2 on Apr 18 — plus any miles they had before Week 1.</p>`
+        ? `<p class="hint">≈${fmtMi(sum(preRace, (r) => r.miles))} mi planned in these before race day (including the completed base), plus 26.2 on Apr 18. The plan says race shoes should have 50 – 100 mi on them on race day — consider a fresh pair by early March, broken in on MP runs and Rock 'n' Roll DC.</p>`
         : "";
       return `<div class="card shoe-card" style="--c:${s.color}">
         <h3><span>${s.name}</span><span class="pill" style="background:${s.color}">${runs.length} runs</span></h3>
@@ -398,13 +424,13 @@
     if (tab) {
       document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === tab));
       document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== "tab-" + tab.dataset.tab; });
-      if (tab.dataset.tab === "backup") $("#backupText").value = JSON.stringify({ v: 2, progress, pack: load(PACK_KEY) });
+      if (tab.dataset.tab === "backup") $("#backupText").value = JSON.stringify({ v: 3, progress, pack: load(PACK_KEY) });
     }
   });
   document.addEventListener("toggle", (e) => {
     const d = e.target;
     if (d.matches && d.matches("details.week")) {
-      const w = Number(d.dataset.week);
+      const w = d.dataset.week;
       d.open ? openWeeks.add(w) : openWeeks.delete(w);
     }
   }, true);
@@ -418,7 +444,7 @@
 
   // backup
   $("#copyBtn").addEventListener("click", async () => {
-    const txt = JSON.stringify({ v: 2, progress, pack: load(PACK_KEY) });
+    const txt = JSON.stringify({ v: 3, progress, pack: load(PACK_KEY) });
     $("#backupText").value = txt;
     try { await navigator.clipboard.writeText(txt); $("#copyStatus").textContent = "Copied!"; }
     catch { $("#backupText").select(); $("#copyStatus").textContent = "Selected — copy it manually."; }
