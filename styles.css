@@ -215,3 +215,10 @@ dialog label input, dialog label textarea { margin-top: 4px; }
 
 /* Completed pre-plan base weeks */
 details.week.history .wk-num { background: color-mix(in srgb, var(--done) 18%, transparent); color: var(--done); font-size: .85rem; }
+
+/* Shoe starting miles + projections */
+.start-mi { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+.start-mi input { display: block; width: 140px; margin-top: 4px; }
+.proj { font-size: .88rem; margin: 4px 0; }
+.proj.ok { color: var(--done); }
+.proj.warn { color: var(--race); }

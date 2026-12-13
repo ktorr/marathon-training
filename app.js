@@ -246,7 +246,7 @@
     const p = progress[r.id] || {};
     const done = isDone(r);
     const missed = !done && r.date < t;
-    const shoe = SHOES[r.shoe];
+    const shoe = r.shoe ? SHOES[r.shoe] : null;
     const pace = paceOf(p);
     let logged = "";
     if (done) {
@@ -259,12 +259,12 @@
         <div class="run-head">
           <span class="date">${fmtDate(r.date)}</span>
           <span class="pill t-${r.type}">${typeLabel[r.type]}</span>
-          <span class="shoe-badge" style="--c:${shoe.color}">${shoe.short}</span>
+          ${shoe ? `<span class="shoe-badge" style="--c:${shoe.color}">${shoe.short}</span>` : ""}
           <span class="mi">${miLabel(r)}</span>
         </div>
         <p class="workout"><b>${esc(r.title)}:</b> ${esc(r.workout)}</p>
         <p class="pace">⏱ ${esc(r.pace)}</p>
-        <p class="why">👟 ${esc(r.why)}</p>
+        ${r.why ? `<p class="why">👟 ${esc(r.why)}</p>` : ""}
         ${r.notes ? `<p class="rnote">📌 ${esc(r.notes)}</p>` : ""}
         ${logged}
         <button class="log-btn" data-log="${r.id}">${done ? "Edit log" : "Log details"}</button>
@@ -288,34 +288,57 @@
   }
 
   // ---------- shoes ----------
+  // Starting miles per shoe (as of Dec 13): user override in localStorage, else SHOE_START_MILES.
+  const SHOE_START_KEY = "marathonShoeStart.v1";
+  function shoeStart(key) {
+    const o = load(SHOE_START_KEY);
+    if (o[key] != null && o[key] !== "") return Number(o[key]);
+    return SHOE_START_MILES[key];
+  }
+
   function renderShoes() {
     const t = todayISO();
     $("#shoes").innerHTML = Object.entries(SHOES).map(([key, s]) => {
       const runs = RUNS.filter((r) => r.shoe === key);
-      const preRace = runs.filter((r) => r.type !== "marathon");
+      const start = shoeStart(key);
+      const known = start != null && isFinite(start);
+      const base = known ? start : 0;
       const logged = sum(runs, loggedMiles);
-      const plannedTotal = sum(runs, (r) => r.miles);
-      const remaining = sum(runs.filter((r) => !isDone(r)), (r) => r.miles);
+      const total = base + logged;
+      const remainingPreRace = sum(runs.filter((r) => !isDone(r) && r.type !== "marathon"), (r) => r.miles);
+      const raceMorning = total + remainingPreRace;
+      const endOfPlan = total + sum(runs.filter((r) => !isDone(r)), (r) => r.miles);
       const nextRun = runs.find((r) => !isDone(r) && r.date >= t);
       const scale = 400;
-      const status = logged >= 400 ? "🔴 Retire this pair" : logged >= 300 ? "🟠 Getting worn — order a replacement" : "🟢 Good";
-      const raceNote = key === "zoomfly"
-        ? `<p class="hint">≈${fmtMi(sum(preRace, (r) => r.miles))} mi planned in these before race day (including the completed base), plus 26.2 on Apr 18. The plan says race shoes should have 50 – 100 mi on them on race day — consider a fresh pair by early March, broken in on MP runs and Rock 'n' Roll DC.</p>`
-        : "";
+      const status = !known
+        ? "Enter this pair's current mileage for an accurate wear check."
+        : total >= 400 ? "🔴 Retire this pair" : total >= 300 ? "🟠 Getting worn — order a replacement" : "🟢 Good";
+      let projection;
+      if (key === "zoomfly") {
+        const [lo, hi] = RACE_SHOE_TARGET;
+        const ok = raceMorning >= lo && raceMorning <= hi;
+        projection = `<p class="proj ${ok ? "ok" : "warn"}">Projected on race morning: <b>≈${fmtMi(raceMorning)} mi</b> ${ok ? `✅ inside the ${lo} – ${hi} mi target` : `⚠️ outside the ${lo} – ${hi} mi target`}</p>`;
+      } else {
+        const warn = known && endOfPlan >= 300;
+        projection = `<p class="proj ${warn ? "warn" : ""}">${known ? `Projected at the end of the plan: <b>≈${fmtMi(endOfPlan)} mi</b>${warn ? " — plan a replacement pair before then" : ""}` : `Plan adds ≈${fmtMi(sum(runs, (r) => r.miles))} mi to this pair.`}</p>`;
+      }
       return `<div class="card shoe-card" style="--c:${s.color}">
         <h3><span>${s.name}</span><span class="pill" style="background:${s.color}">${runs.length} runs</span></h3>
         <p class="hint">${esc(s.role)}</p>
         <div class="meter">
           <span class="zone" style="left:75%;width:25%;background:repeating-linear-gradient(45deg,transparent 0 4px,rgba(214,69,69,.35) 4px 8px)"></span>
-          <i style="width:${Math.min(100, (logged / scale) * 100)}%"></i>
+          <i style="width:${Math.min(100, (total / scale) * 100)}%"></i>
         </div>
         <div class="shoe-stats">
-          <span><b>${fmtMi(logged)} mi</b> logged in plan</span>
-          <span><b>${fmtMi(plannedTotal)} mi</b> planned</span>
-          <span><b>${fmtMi(remaining)} mi</b> to go</span>
+          <span><b>${known ? fmtMi(total) + " mi" : "?"}</b> on the shoe now</span>
+          <span><b>${fmtMi(logged)} mi</b> logged since Dec 14</span>
+          <span><b>${fmtMi(remainingPreRace)} mi</b> planned to go${key === "zoomfly" ? " before race day" : ""}</span>
         </div>
+        <label class="start-mi">Miles on this pair at the start of the plan (Dec 13)
+          <input type="number" min="0" step="1" data-shoe-start="${key}" value="${known ? start : ""}" placeholder="e.g. 120" />
+        </label>
         <p><b>${status}</b></p>
-        ${raceNote}
+        ${projection}
         ${nextRun ? `<p class="hint">Next: ${fmtDate(nextRun.date)} — ${esc(nextRun.title)}, ${miLabel(nextRun)}</p>` : ""}
       </div>`;
     }).join("");
@@ -374,7 +397,7 @@
     logId = id;
     logFeel = p.feel || 0;
     $("#logTitle").textContent = `${r.title} — ${miLabel(r)}`;
-    $("#logSub").textContent = `${fmtDate(r.date)} · ${r.workout} · ${SHOES[r.shoe].name}`;
+    $("#logSub").textContent = [fmtDate(r.date), r.workout, r.shoe ? SHOES[r.shoe].name : ""].filter(Boolean).join(" · ");
     $("#logMiles").value = p.actualMiles != null ? p.actualMiles : r.miles;
     $("#logTime").value = p.time || "";
     $("#logNotes").value = p.notes || "";
@@ -424,7 +447,7 @@
     if (tab) {
       document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === tab));
       document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== "tab-" + tab.dataset.tab; });
-      if (tab.dataset.tab === "backup") $("#backupText").value = JSON.stringify({ v: 3, progress, pack: load(PACK_KEY) });
+      if (tab.dataset.tab === "backup") $("#backupText").value = JSON.stringify({ v: 3, progress, pack: load(PACK_KEY), shoes: load(SHOE_START_KEY) });
     }
   });
   document.addEventListener("toggle", (e) => {
@@ -435,6 +458,14 @@
     }
   }, true);
   document.addEventListener("change", (e) => {
+    if (e.target.matches("[data-shoe-start]")) {
+      const o = load(SHOE_START_KEY);
+      const v = e.target.value.trim();
+      o[e.target.dataset.shoeStart] = v === "" ? null : Math.max(0, Number(v));
+      save(SHOE_START_KEY, o);
+      renderShoes();
+      return;
+    }
     if (e.target.matches("[data-pack]")) {
       const pack = load(PACK_KEY);
       pack[e.target.dataset.pack] = e.target.checked;
@@ -444,7 +475,7 @@
 
   // backup
   $("#copyBtn").addEventListener("click", async () => {
-    const txt = JSON.stringify({ v: 3, progress, pack: load(PACK_KEY) });
+    const txt = JSON.stringify({ v: 3, progress, pack: load(PACK_KEY), shoes: load(SHOE_START_KEY) });
     $("#backupText").value = txt;
     try { await navigator.clipboard.writeText(txt); $("#copyStatus").textContent = "Copied!"; }
     catch { $("#backupText").select(); $("#copyStatus").textContent = "Selected — copy it manually."; }
@@ -457,6 +488,7 @@
       progress = prog;
       save(KEY, progress);
       if (data.pack) save(PACK_KEY, data.pack);
+      if (data.shoes) save(SHOE_START_KEY, data.shoes);
       renderAll(); renderReference();
       $("#copyStatus").textContent = `Imported ${Object.values(progress).filter((p) => p && p.done).length} completed items.`;
     } catch {
